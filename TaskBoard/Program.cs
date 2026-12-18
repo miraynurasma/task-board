@@ -575,9 +575,9 @@ namespace NovaTechBoard
             using (var p = Theme.RoundRect(logo, 10))
             using (var b = new SolidBrush(Theme.Accent))
                 g.FillPath(b, p);
-            TextRenderer.DrawText(g, "N", Theme.Big, logo, Color.White,
+            TextRenderer.DrawText(g, "T", Theme.Big, logo, Color.White,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, "NovaTech", Theme.AppTitle, new Point(68, 18), Theme.TextMain);
+            TextRenderer.DrawText(g, "TaskBoard", Theme.AppTitle, new Point(68, 18), Theme.TextMain);
             TextRenderer.DrawText(g, "Proje Yönetimi", Theme.Small, new Point(70, 42), Theme.TextMuted);
 
             TextRenderer.DrawText(g, "PANOLARIM", Theme.Chip, new Point(20, 86), Theme.TextMuted);
@@ -1676,7 +1676,7 @@ namespace NovaTechBoard
         public MainForm(string userName)
         {
             _userName = userName;
-            Text = "NovaTech • Proje Yönetim Sistemi";
+            Text = "TaskBoard • Proje Yönetim Sistemi";
             ClientSize = new Size(1440, 820);
             MinimumSize = new Size(1280, 700);
             StartPosition = FormStartPosition.CenterScreen;
@@ -2208,6 +2208,85 @@ namespace NovaTechBoard
             Commit();
         }
 
+        // ---------- PDF rapor ----------
+
+        private static string PrioText(Priority p)
+        {
+            switch (p)
+            {
+                case Priority.Low: return "Düşük";
+                case Priority.Medium: return "Orta";
+                case Priority.High: return "Yüksek";
+                default: return "Kritik";
+            }
+        }
+
+        private void ExportPdf(int i)
+        {
+            if (i < 0 || i >= _ws.Boards.Count) return;
+            var board = _ws.Boards[i];
+
+            using (var dlg = new SaveFileDialog())
+            {
+                dlg.Filter = "PDF dosyası (*.pdf)|*.pdf";
+                dlg.FileName = board.Name + " - Rapor.pdf";
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+                try
+                {
+                    var table = new System.Data.DataTable();
+                    table.Columns.Add("Liste");
+                    table.Columns.Add("Kart");
+                    table.Columns.Add("Atanan kişi");
+                    table.Columns.Add("Öncelik");
+                    table.Columns.Add("Bitiş tarihi");
+                    table.Columns.Add("Kontrol listesi");
+                    table.Columns.Add("Yorum");
+
+                    foreach (var col in board.Columns)
+                    {
+                        foreach (var c in col.Cards)
+                        {
+                            int done = c.Checklist.Count(x => x.Done);
+                            table.Rows.Add(
+                                col.Title,
+                                c.Title,
+                                c.Assignee,
+                                PrioText(c.Priority),
+                                c.DueDate.HasValue ? c.DueDate.Value.ToString("dd.MM.yyyy") : "",
+                                c.Checklist.Count > 0 ? done + "/" + c.Checklist.Count : "",
+                                c.Comments.Count.ToString());
+                        }
+                    }
+
+                    var grid = new DevExpress.XtraGrid.GridControl();
+                    var view = new DevExpress.XtraGrid.Views.Grid.GridView(grid);
+                    grid.MainView = view;
+                    grid.ViewCollection.Add(view);
+                    grid.BindingContext = new BindingContext();
+                    grid.DataSource = table;
+                    grid.ForceInitialize();
+                    view.OptionsView.ColumnAutoWidth = true;
+                    view.OptionsPrint.AutoWidth = true;
+                    view.OptionsPrint.PrintHeader = true;
+
+                    grid.ExportToPdf(dlg.FileName);
+
+                    Log("\"" + board.Name + "\" panosunun PDF raporunu oluşturdu");
+                    Storage.Save(_ws);
+                    RefreshAll();
+
+                    XtraMessageBox.Show(this, "PDF rapor oluşturuldu:" + Environment.NewLine + dlg.FileName,
+                        "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    XtraMessageBox.Show(this, "PDF oluşturulamadı: " + ex.Message,
+                        "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+        }
+
         private void ShowBoardMenu(int i, Control anchor, Point pt)
         {
             if (i < 0 || i >= _ws.Boards.Count) return;
@@ -2225,6 +2304,7 @@ namespace NovaTechBoard
                 });
             }
             m.Items.Add(colors);
+            m.Items.Add("PDF rapor oluştur", null, (s, e) => ExportPdf(i));
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add("Panoyu sil", null, (s, e) => DeleteBoard(i));
             m.Show(anchor, pt);
@@ -2254,7 +2334,7 @@ namespace NovaTechBoard
 
         public LoginForm()
         {
-            Text = "NovaTech • Giriş";
+            Text = "TaskBoard • Giriş";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -2268,11 +2348,11 @@ namespace NovaTechBoard
 
             const int x = 50, w = 320;
 
-            var logo = new BadgeControl("N", Theme.Accent, Theme.BoardBg, false, Theme.AppTitle, 44);
+            var logo = new BadgeControl("T", Theme.Accent, Theme.BoardBg, false, Theme.AppTitle, 44);
             logo.Location = new Point(188, 40);
             root.Controls.Add(logo);
 
-            root.Controls.Add(Lbl("NovaTech", new Rectangle(0, 98, 420, 30), Theme.AppTitle, Theme.TextMain, true));
+            root.Controls.Add(Lbl("TaskBoard", new Rectangle(0, 98, 420, 30), Theme.AppTitle, Theme.TextMain, true));
             root.Controls.Add(Lbl("Hesabınıza giriş yapın", new Rectangle(0, 130, 420, 20), Theme.Body, Theme.TextMuted, true));
 
             root.Controls.Add(Lbl("Kullanıcı adı", new Rectangle(x, 188, w, 20), Theme.Small, Theme.TextMuted, false));
